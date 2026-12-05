@@ -9,14 +9,12 @@ aterrizo y esta quieto -- un modelo que "vuela" o no cae queda lejos.
 Uso: python src/eval_physics.py b1_big b1_big_rollout_ft_plain [--strips]
 """
 import argparse
-from pathlib import Path
 
 import numpy as np
 import torch
 
 from autoencoder import Autoencoder
 from eval_action_buckets import CKPT_DIR, ROOT, get_device, load
-from dynamics_diffusion import sample_next_frame
 
 CTX = 16
 PROBES = ROOT / "data" / "probes" / "physics_probes.npz"
@@ -51,9 +49,7 @@ def main():
         errs, preds = [], []
         for t in range(CTX, T):
             zc, ac = ctx[:, -(window + 1):], a[:, t - ctx.shape[1]:t][:, -(window + 1):]
-            zh = (sample_next_frame(m, zc, ac, d, sigma=sigma, n_steps=8) if m.is_diffusion
-                  else m(zc, ac, sigma=sigma,
-                         **({"anchor": zn[:, CTX - 1]} if getattr(m, "n_anchor", 0) else {}))[:, -1])
+            zh = m(zc, ac, sigma=sigma)[:, -1]
             errs.append(((zh - zn[:, t]) ** 2).mean((1, 2, 3)))
             preds.append(zh)
             ctx = torch.cat([ctx, zh.unsqueeze(1)], 1)

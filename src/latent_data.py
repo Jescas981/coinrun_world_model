@@ -23,6 +23,7 @@ def load_latent_episode(path):
             "z": z["z"],  # (T, 4, 16, 16) float16
             "actions": z["actions"],
             "level_seed": int(z["level_seed"]),
+            "source_dir": Path(path).parent.name,
         }
 
 

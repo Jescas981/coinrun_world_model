@@ -57,8 +57,6 @@ Error medio (MSE latente normalizado; menos es mejor) del modelo final, `b1_v2_r
 
 Las dos pruebas se complementan. El test humano casi no tiene saltos sostenidos ni escenas quietas, así que elegir modelo solo por él llevaba a personajes que no vuelven al suelo.
 
-[`arquitectura_actual.html`](arquitectura_actual.html) tiene la explicación completa, con todos los experimentos (difusión, frames ancla, pérdida en cada paso) y por qué se descartaron.
-
 ## Instalación
 
 Hacen falta dos entornos, porque procgen solo tiene wheels para x86_64 y Python ≤ 3.10.
@@ -86,7 +84,7 @@ También se puede grabar en Colab con [`notebooks/grabar_procgen_colab.ipynb`](n
 ### 1. Datos
 
 ```bash
-# partidas humanas (ventana interactiva); agrega la sesion a BASE_DIRS en src/data.py
+# partidas humanas (ventana interactiva); agrega la sesion a RAW_DIRS en src/data.py
 .venv_procgen/bin/python src/record.py --difficulty easy --output-dir data/raw/mi_sesion
 
 # espejo horizontal de las partidas humanas (antes de grabar las scripted)
@@ -97,7 +95,7 @@ python src/augment_mirror.py
 .venv_procgen/bin/python src/record_scripted.py --tag v2 --policy macro_v2 --steps 150000 --seed 2
 ```
 
-El split train/val/test se hace por `level_seed`: un nivel y su espejo caen siempre en el mismo split. Las sesiones humanas están listadas en `BASE_DIRS` (`src/data.py`).
+El split train/val/test se hace por `level_seed`: un nivel y su espejo caen siempre en el mismo split. Las sesiones humanas están listadas en `RAW_DIRS` (`src/data.py`).
 
 ### 2. Entrenamiento
 
@@ -148,10 +146,8 @@ src/
   record_physics_probes.py          secuencias reales de prueba
   eval_physics.py, eval_action_buckets.py   evaluación
   demo_pygame.py                    demo interactiva
-  *_vq.py, *_diffusion.py           experimentos descartados (no los usa el modelo final)
 notebooks/                          grabación en Colab
 samples/                            imágenes de evaluación
-arquitectura_actual.html            arquitectura y resultados detallados
 ```
 
 ## Limitaciones

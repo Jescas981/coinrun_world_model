@@ -5,13 +5,9 @@ separando el error por fuente del test (humano vs scripted) y por tipo de ventan
 Pregunta que responde: agregar datos scripted cargados de salto/retroceso, ¿mejora la
 prediccion de esas acciones sobre test HUMANO (el unico comparable con modelos viejos)?
 
-Soporta checkpoints deterministas (dynamics.py) y de difusion (dynamics_diffusion.py,
-muestreo DDIM). Como el MSE favorece a quien predice la MEDIA (una muestra correcta de
-difusion tiene ~2x el MSE esperado), tambien reporta, en pixeles al paso k=K:
-  nitidez = energia de gradiente espacial de la prediccion / la del frame real (1 = igual de nitido)
-  colapso = % de frames predichos casi planos (std de pixel < 0.02)
+Tambien reporta nitidez y porcentaje de frames casi planos en el ultimo paso.
 
-Uso: python src/eval_action_buckets.py [--k 8] [--save-strips] b1_big b1_diffusion
+Uso: python src/eval_action_buckets.py [--k 8] [--save-strips] b1_v2_rollout_ft_plain
 """
 import argparse
 from pathlib import Path
@@ -19,10 +15,9 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from data import BASE_DIRS
+from data import RAW_DIRS
 from autoencoder import Autoencoder
 from dynamics import Dynamics
-from dynamics_diffusion import DiffusionDynamics, sample_next_frame
 from latent_data import list_latent_files, split_latents_by_level_seed
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -45,13 +40,7 @@ def load(tag, device):
     c = torch.load(CKPT_DIR / f"dyn_{tag}_best.pt", map_location=device, weights_only=False)
     kw = dict(window=c["window"], d_model=c.get("d_model", 512), n_layers=c.get("n_layers", 4),
               n_heads=c.get("n_heads", 8))
-    n_anchor = c.get("n_anchor", 0)
-    if "diffusion" in tag:
-        m = DiffusionDynamics(head=c.get("head", "concat"), param=c.get("param", "eps"), **kw).to(device)
-        m.is_diffusion = True
-    else:
-        m = Dynamics(n_anchor=n_anchor, **kw).to(device)
-        m.is_diffusion = False
+    m = Dynamics(**kw).to(device)
     m.load_state_dict(c["model"])
     m.eval()
     mean = torch.tensor(c["mean"], device=device).view(1, 1, 4, 1, 1)
@@ -90,11 +79,7 @@ def rollout_err(model, mean, std, window, sigma_val, z, a, device, decoder=None)
             zc, ac = ctx[:, -(window + 1):], a_in[:, -(window + 1):]
             if INJECT and sigma_val > 0:
                 zc = zc + sigma_val * torch.randn_like(zc)
-            if model.is_diffusion:
-                z_hat = sample_next_frame(model, zc, ac, device, sigma=sigma, n_steps=8)
-            else:
-                anc = {"anchor": zb[:, CTX - 1]} if getattr(model, "n_anchor", 0) else {}  # ultimo frame real
-                z_hat = model(zc, ac, sigma=sigma, **anc)[:, -1]
+            z_hat = model(zc, ac, sigma=sigma)[:, -1]
             errs.append(((z_hat - zb[:, t]) ** 2).mean(dim=(1, 2, 3)))
             ctx = torch.cat([ctx, z_hat.unsqueeze(1)], dim=1)
         out.append(torch.stack(errs, 1).cpu().numpy())
@@ -132,8 +117,8 @@ def main():
     ae.eval()
     test = split_latents_by_level_seed(list_latent_files(LATENT_DIR))["test"]
     groups = {
-        "humano": [e for e in test if e["source_dir"] in BASE_DIRS],
-        "scripted": [e for e in test if e["source_dir"] not in BASE_DIRS],
+        "humano": [e for e in test if e["source_dir"] in RAW_DIRS],
+        "scripted": [e for e in test if e["source_dir"] not in RAW_DIRS],
     }
     data = {g: windows(eps) for g, eps in groups.items() if eps}
     for g, (_, _, b) in data.items():
